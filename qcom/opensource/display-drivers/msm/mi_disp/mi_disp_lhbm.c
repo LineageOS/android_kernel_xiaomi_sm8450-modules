@@ -260,10 +260,14 @@ static int mi_disp_lhbm_fod_event_notify(struct disp_lhbm_fod *lhbm_fod, int fod
 	if (fod_status == FOD_EVENT_DOWN &&
 		display->panel->mi_cfg.lhbm_ui_ready_delay_frame > 0) {
 		ui_ready_delay_frame = display->panel->mi_cfg.lhbm_ui_ready_delay_frame;
-		delay_us = 1000000 / refresh_rate * ui_ready_delay_frame;
-		DISP_INFO("refresh_rate(%d), delay (%d) frame, delay_us(%llu)\n",
-				refresh_rate, ui_ready_delay_frame, delay_us);
-		usleep_range(delay_us, delay_us + 10);
+		/* The refresh rate can change while waiting, e.g. on idle exit */
+		while (ui_ready_delay_frame--) {
+			refresh_rate = display->panel->cur_mode->timing.refresh_rate;
+			delay_us = 1000000 / refresh_rate;
+			DISP_INFO("refresh_rate(%d), delay_us(%llu)\n",
+					refresh_rate, delay_us);
+			usleep_range(delay_us, delay_us + 10);
+		}
 	}
 
 	if (fod_status == FOD_EVENT_DOWN) {
