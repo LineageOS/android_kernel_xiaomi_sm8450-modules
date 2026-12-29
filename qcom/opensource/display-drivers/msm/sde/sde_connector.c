@@ -175,6 +175,11 @@ static int sde_backlight_device_update_status(struct backlight_device *bd)
 		brightness = display->panel->bl_config.brightness_max_level;
 	if (brightness > c_conn->thermal_max_brightness)
 		brightness = c_conn->thermal_max_brightness;
+	if (c_conn->mi_cdev)
+		brightness = min_t(int, brightness, mult_frac(
+				display->panel->bl_config.brightness_max_level,
+				c_conn->mi_cdev->sde_cdev.thermal_state,
+				MI_SDE_CDEV_MAX_STATE));
 
 	display->panel->bl_config.brightness = brightness;
 	/* map UI brightness into driver backlight level with rounding */

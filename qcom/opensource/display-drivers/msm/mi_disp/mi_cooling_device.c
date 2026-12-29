@@ -21,7 +21,7 @@
 static int mi_sde_cdev_get_max_brightness(struct thermal_cooling_device *cdev,
 					unsigned long *state)
 {
-	*state = 200;
+	*state = MI_SDE_CDEV_MAX_STATE;
 
 	return 0;
 }
@@ -43,7 +43,7 @@ static int mi_sde_cdev_set_cur_brightness(struct thermal_cooling_device *cdev,
 	struct mi_sde_cdev *mi_sde_cdev = to_mi_sde_cdev(disp_cdev);
 	unsigned long brightness_lvl = 0;
 
-	if (state == 0 || state > 200)
+	if (state == 0 || state > MI_SDE_CDEV_MAX_STATE)
 		return -EINVAL;
 
 	if (state == mi_sde_cdev->sde_cdev.thermal_state)
@@ -60,6 +60,9 @@ static int mi_sde_cdev_set_cur_brightness(struct thermal_cooling_device *cdev,
 		blocking_notifier_call_chain(&disp_cdev->notifier_head,
 				brightness_lvl, (void *)disp_cdev->bd);
 	}
+
+	/* brightness_clone has no consumer in userspace, so cap the backlight too */
+	backlight_update_status(disp_cdev->bd);
 
 	return 0;
 }
@@ -104,7 +107,7 @@ int mi_backlight_cdev_register(struct sde_cdev *disp_cdev,
 	snprintf(bl_node_name, BL_NODE_NAME_SIZE, "brightness%u-clone",
 							display_count);
 
-	disp_cdev->thermal_state = 200;
+	disp_cdev->thermal_state = MI_SDE_CDEV_MAX_STATE;
 	disp_cdev->bd = bd;
 	disp_cdev->cdev = thermal_of_cooling_device_register(dev->of_node,
 				bl_node_name, disp_cdev,

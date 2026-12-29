@@ -16,6 +16,8 @@
 #include "sde_connector.h"
 #include "dsi_panel.h"
 
+#define MI_SDE_CDEV_MAX_STATE 200
+
 struct mi_sde_cdev {
 	struct sde_cdev sde_cdev;
 	struct notifier_block n;
