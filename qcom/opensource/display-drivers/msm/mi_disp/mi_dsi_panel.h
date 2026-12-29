@@ -55,6 +55,9 @@ enum dimming_speed {
 	DIMMING_SPEED_ALL
 };
 
+/* Highest DBV used by stock in HBM */
+#define HBM_REG53_MAX_DBV 2031
+
 enum panel_state {
 	PANEL_STATE_OFF = 0,
 	PANEL_STATE_ON,
@@ -160,6 +163,9 @@ struct mi_dsi_panel_cfg {
 	/* brightness control */
 	u32 last_bl_level;
 	u32 last_no_zero_bl_level;
+	u32 dbv_max;
+	bool hbm_reg53;
+	bool hbm_switch_deferred;
 	bool bl_sync_flag;
 	/* set by user space */
 	/* maybe less than @brightness_clone due to thermal limit */
@@ -294,6 +300,8 @@ bool is_target_fps_support_dc(struct dsi_panel *panel);
 bool is_aod_and_panel_initialized(struct dsi_panel *panel);
 
 bool is_backlight_set_skip(struct dsi_panel *panel, u32 bl_lvl);
+
+bool mi_dsi_panel_split_hbm_backlight(struct dsi_panel *panel, u32 *bl_lvl);
 
 void mi_dsi_panel_update_last_bl_level(struct dsi_panel *panel,
 			int brightness);

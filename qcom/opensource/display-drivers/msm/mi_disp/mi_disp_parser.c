@@ -386,6 +386,12 @@ static int mi_dsi_panel_parse_backlight_config(struct dsi_panel *panel)
 		DISP_INFO("mi,doze-lbm-dbv-level is %d\n", mi_cfg->doze_lbm_dbv_level);
 	}
 
+	mi_cfg->dbv_max = panel->bl_config.bl_max_level;
+	mi_cfg->hbm_reg53 = utils->read_bool(utils->data, "mi,hbm-reg53-enabled");
+	if (mi_cfg->hbm_reg53)
+		mi_cfg->dbv_max /= 2;
+	DISP_INFO("hbm_reg53=%d, dbv_max=%d\n", mi_cfg->hbm_reg53, mi_cfg->dbv_max);
+
 	rc = utils->read_u32(utils->data, "mi,max-brightness-clone", &mi_cfg->max_brightness_clone);
 	if (rc) {
 		mi_cfg->max_brightness_clone = DEFAULT_MAX_BRIGHTNESS_CLONE;

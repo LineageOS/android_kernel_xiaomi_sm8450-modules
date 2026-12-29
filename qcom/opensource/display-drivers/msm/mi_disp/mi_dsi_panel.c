@@ -501,6 +501,51 @@ bool is_target_fps_support_dc(struct dsi_panel *panel)
 	return rst;
 }
 
+/*
+ * Panels with HBM in register 0x53 use the upper half of the backlight range
+ * for HBM. Switch the mode if needed and convert bl_lvl to the DBV in it.
+ *
+ * Returns false if the DBV must not be sent yet. Local HBM always runs in normal
+ * mode, so HBM DBVs and mode switches have to wait for it to turn off.
+ */
+bool mi_dsi_panel_split_hbm_backlight(struct dsi_panel *panel, u32 *bl_lvl)
+{
+	struct mi_dsi_panel_cfg *mi_cfg = &panel->mi_cfg;
+	bool hbm = *bl_lvl > mi_cfg->dbv_max;
+	bool lhbm_on = is_hbm_fod_on(panel) || mi_cfg->in_fod_calibration;
+	int feature_val = hbm ? FEATURE_ON : FEATURE_OFF;
+
+	if (!mi_cfg->hbm_reg53)
+		return true;
+
+	/* DBV 0 is treated as backlight off */
+	if (hbm)
+		*bl_lvl = clamp_t(u32, *bl_lvl - mi_cfg->dbv_max - 1, 1, HBM_REG53_MAX_DBV);
+
+	if (!lhbm_on)
+		mi_cfg->hbm_switch_deferred = false;
+
+	if (hbm != (mi_cfg->feature_val[DISP_FEATURE_HBM] == FEATURE_ON)) {
+		mi_cfg->feature_val[DISP_FEATURE_HBM] = feature_val;
+
+		if (lhbm_on) {
+			/* Applied when local HBM turns off */
+			mi_cfg->hbm_switch_deferred = !mi_cfg->hbm_switch_deferred;
+		} else if (mi_cfg->panel_state != PANEL_STATE_DOZE_HIGH &&
+			mi_cfg->panel_state != PANEL_STATE_DOZE_LOW) {
+			/* In doze, this is applied by dsi_panel_set_nolp() instead */
+			dsi_panel_tx_cmd_set(panel, hbm ? DSI_CMD_SET_MI_HBM_ON :
+					DSI_CMD_SET_MI_HBM_OFF);
+			mi_cfg->dimming_state = hbm ? STATE_DIM_BLOCK : STATE_DIM_RESTORE;
+		}
+
+		mi_disp_feature_event_notify_by_type(mi_get_disp_id(panel->type),
+				MI_DISP_EVENT_HBM, sizeof(feature_val), feature_val);
+	}
+
+	return !lhbm_on || (!hbm && !mi_cfg->hbm_switch_deferred);
+}
+
 void mi_dsi_panel_update_last_bl_level(struct dsi_panel *panel, int brightness)
 {
 	struct mi_dsi_panel_cfg *mi_cfg;
@@ -3388,7 +3433,7 @@ static int mi_dsi_panel_set_lhbm_fod_locked(struct dsi_panel *panel,
 			mi_get_panel_id(panel->mi_cfg.mi_panel_id) != L12_PANEL_PA &&
 			mi_get_panel_id(panel->mi_cfg.mi_panel_id) != L12_PANEL_PB) {
 			DISP_INFO("LOCAL_HBM_NORMAL_WHITE_1000NIT in HBM\n");
-			update_bl = panel->bl_config.bl_max_level;
+			update_bl = mi_cfg->dbv_max;
 		} else {
 			if (is_aod_and_panel_initialized(panel)) {
 				switch (mi_cfg->doze_brightness) {
@@ -3772,7 +3817,10 @@ int mi_dsi_panel_set_disp_param(struct dsi_panel *panel, struct disp_feature_ctl
 	switch (ctl->feature_id) {
 	case DISP_FEATURE_DIMMING:
 		if (panel->power_mode == SDE_MODE_DPMS_ON) {
-			if (mi_cfg->dimming_state != STATE_DIM_BLOCK) {
+			/* The dimming commands would turn off HBM */
+			if (mi_cfg->dimming_state != STATE_DIM_BLOCK &&
+				!(mi_cfg->hbm_reg53 &&
+				mi_cfg->feature_val[DISP_FEATURE_HBM] == FEATURE_ON)) {
 				if (ctl->feature_val == FEATURE_ON)
 					rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_DIMMINGON);
 				else
@@ -3865,7 +3913,7 @@ int mi_dsi_panel_set_disp_param(struct dsi_panel *panel, struct disp_feature_ctl
 			mi_cfg->in_fod_calibration = false;
 		} else {
 			if (ctl->feature_val >= 0 &&
-				ctl->feature_val <= panel->bl_config.bl_max_level) {
+				ctl->feature_val <= mi_cfg->dbv_max) {
 				mi_cfg->in_fod_calibration = true;
 				rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_DIMMINGOFF);
 				dsi_panel_update_backlight(panel, ctl->feature_val);

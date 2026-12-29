@@ -736,7 +736,7 @@ int dsi_panel_update_backlight(struct dsi_panel *panel,
 				bl_lvl = (((bl_lvl & 0xff) << 8) | (bl_lvl >> 8));
 			mi_disp_feature_event_notify_by_type(mi_get_disp_id(panel->type),
 				MI_DISP_EVENT_51_BRIGHTNESS, sizeof(bl_lvl),
-				bl_lvl + panel->bl_config.bl_max_level);
+				bl_lvl + panel->mi_cfg.dbv_max);
 		}
 	} else {
 		if (panel->bl_config.bl_inverted_dbv)
@@ -814,7 +814,8 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	if (panel->host_config.ext_bridge_mode)
 		return 0;
 
-	if (is_backlight_set_skip(panel, bl_lvl)) {
+	if (!mi_dsi_panel_split_hbm_backlight(panel, &bl_lvl) ||
+		is_backlight_set_skip(panel, bl_lvl)) {
 		mi_dsi_panel_update_last_bl_level(panel, bl_lvl);
 		return 0;
 	}
