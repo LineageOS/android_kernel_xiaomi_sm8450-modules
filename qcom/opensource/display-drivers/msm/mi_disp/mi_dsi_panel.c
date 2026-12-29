@@ -505,8 +505,8 @@ bool is_target_fps_support_dc(struct dsi_panel *panel)
  * Panels with HBM in register 0x53 use the upper half of the backlight range
  * for HBM. Switch the mode if needed and convert bl_lvl to the DBV in it.
  *
- * Returns false if the DBV must not be sent yet. Local HBM always runs in normal
- * mode, so HBM DBVs and mode switches have to wait for it to turn off.
+ * Returns false if the DBV must not be sent yet, because it's for a different
+ * mode than the one local HBM is running in.
  */
 bool mi_dsi_panel_split_hbm_backlight(struct dsi_panel *panel, u32 *bl_lvl)
 {
@@ -543,7 +543,7 @@ bool mi_dsi_panel_split_hbm_backlight(struct dsi_panel *panel, u32 *bl_lvl)
 				MI_DISP_EVENT_HBM, sizeof(feature_val), feature_val);
 	}
 
-	return !lhbm_on || (!hbm && !mi_cfg->hbm_switch_deferred);
+	return !lhbm_on || (!mi_cfg->hbm_switch_deferred && (!hbm || mi_cfg->lhbm_in_hbm));
 }
 
 void mi_dsi_panel_update_last_bl_level(struct dsi_panel *panel, int brightness)
@@ -3338,6 +3338,20 @@ int mi_dsi_panel_set_dc_mode_locked(struct dsi_panel *panel, bool enable)
 	return rc;
 }
 
+static void mi_dsi_panel_update_lhbm_53_reg(struct dsi_panel *panel,
+			enum dsi_cmd_set_type type, bool hbm)
+{
+	struct dsi_panel_cmd_set *set = &panel->cur_mode->priv_info->cmd_sets[type];
+	u8 *tx_buf;
+	int i;
+
+	for (i = 0; i < set->count; i++) {
+		tx_buf = (u8 *)set->cmds[i].msg.tx_buf;
+		if (tx_buf && set->cmds[i].msg.tx_len == 2 && tx_buf[0] == 0x53)
+			tx_buf[1] = hbm ? HBM_REG53_LHBM_HBM : HBM_REG53_LHBM_NORMAL;
+	}
+}
+
 static int mi_dsi_panel_set_lhbm_fod_locked(struct dsi_panel *panel,
 		struct disp_feature_ctl *ctl)
 {
@@ -3354,6 +3368,8 @@ static int mi_dsi_panel_set_lhbm_fod_locked(struct dsi_panel *panel,
 
 	DISP_TIME_INFO("[%s] Local HBM: %s\n", panel->type,
 			get_local_hbm_state_name(ctl->feature_val));
+
+	mi_cfg->lhbm_in_hbm = false;
 
 	switch (ctl->feature_val) {
 	case LOCAL_HBM_OFF_TO_NORMAL:
@@ -3433,7 +3449,9 @@ static int mi_dsi_panel_set_lhbm_fod_locked(struct dsi_panel *panel,
 			mi_get_panel_id(panel->mi_cfg.mi_panel_id) != L12_PANEL_PA &&
 			mi_get_panel_id(panel->mi_cfg.mi_panel_id) != L12_PANEL_PB) {
 			DISP_INFO("LOCAL_HBM_NORMAL_WHITE_1000NIT in HBM\n");
-			update_bl = mi_cfg->dbv_max;
+			mi_cfg->lhbm_in_hbm = mi_cfg->hbm_reg53 && !is_aod_and_panel_initialized(panel);
+			if (!mi_cfg->lhbm_in_hbm)
+				update_bl = mi_cfg->dbv_max;
 		} else {
 			if (is_aod_and_panel_initialized(panel)) {
 				switch (mi_cfg->doze_brightness) {
@@ -3450,6 +3468,11 @@ static int mi_dsi_panel_set_lhbm_fod_locked(struct dsi_panel *panel,
 			}
 			DISP_INFO("LOCAL_HBM_NORMAL_WHITE_1000NIT update_bl = %d\n", update_bl);
 		}
+
+		if (mi_cfg->hbm_reg53)
+			mi_dsi_panel_update_lhbm_53_reg(panel,
+				DSI_CMD_SET_MI_LOCAL_HBM_NORMAL_WHITE_1000NIT,
+				mi_cfg->lhbm_in_hbm);
 
 		mi_dsi_update_51_mipi_cmd(panel,
 				DSI_CMD_SET_MI_LOCAL_HBM_NORMAL_WHITE_1000NIT, update_bl);

@@ -57,6 +57,8 @@ enum dimming_speed {
 
 /* Highest DBV used by stock in HBM */
 #define HBM_REG53_MAX_DBV 2031
+#define HBM_REG53_LHBM_NORMAL 0x30
+#define HBM_REG53_LHBM_HBM 0xF0
 
 enum panel_state {
 	PANEL_STATE_OFF = 0,
@@ -166,6 +168,7 @@ struct mi_dsi_panel_cfg {
 	u32 dbv_max;
 	bool hbm_reg53;
 	bool hbm_switch_deferred;
+	bool lhbm_in_hbm;
 	bool bl_sync_flag;
 	/* set by user space */
 	/* maybe less than @brightness_clone due to thermal limit */
