@@ -337,6 +337,9 @@ int dsi_display_set_backlight(struct drm_connector *connector,
 	rc = dsi_panel_set_backlight(panel, (u32)bl_temp);
 	if (rc)
 		DSI_ERR("unable to set backlight\n");
+	else
+		dsi_display_mi_notify(dsi_display, DSI_DISPLAY_MI_DBV,
+				(u32)bl_temp);
 
 error:
 	mutex_unlock(&panel->panel_lock);
@@ -1496,6 +1499,7 @@ int dsi_display_set_power(struct drm_connector *connector,
 			mi_disp_lhbm_fod_allow_tx_lhbm(display, false);
 		mi_disp_feature_event_notify_by_type(mi_get_disp_id(display->display_type),
 			MI_DISP_EVENT_POWER, sizeof(power_mode), power_mode);
+		dsi_display_mi_notify(display, DSI_DISPLAY_MI_POWER, power_mode);
 	default:
 		mutex_unlock(&display->panel->mi_cfg.doze_lock);
 		return rc;
@@ -1510,6 +1514,7 @@ int dsi_display_set_power(struct drm_connector *connector,
 
 		mi_disp_feature_event_notify_by_type(mi_get_disp_id(display->display_type),
 			MI_DISP_EVENT_POWER, sizeof(power_mode), power_mode);
+		dsi_display_mi_notify(display, DSI_DISPLAY_MI_POWER, power_mode);
 	}
 
 	mutex_unlock(&display->panel->mi_cfg.doze_lock);
@@ -6103,6 +6108,7 @@ static struct platform_driver dsi_display_driver = {
 	.driver = {
 		.name = "msm-dsi-display",
 		.of_match_table = dsi_display_dt_match,
+		.dev_groups = dsi_display_mi_groups,
 		.suppress_bind_attrs = true,
 	},
 };
@@ -8031,6 +8037,8 @@ int dsi_display_set_mode(struct dsi_display *display,
 	}
 
 	memcpy(display->panel->cur_mode, &adj_mode, sizeof(adj_mode));
+	dsi_display_mi_notify(display, DSI_DISPLAY_MI_FPS,
+			timing.h_skew ? timing.h_skew : timing.refresh_rate);
 error:
 	mutex_unlock(&display->display_lock);
 	return rc;
